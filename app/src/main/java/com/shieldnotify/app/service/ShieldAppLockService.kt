@@ -31,10 +31,22 @@ class ShieldAppLockService : Service() {
 
     private val CHANNEL_ID = "ShieldAppLockServiceChannel"
 
+    private var screenOffReceiver: android.content.BroadcastReceiver? = null
+
     override fun onCreate() {
         super.onCreate()
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         createNotificationChannel()
+
+        val filter = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)
+        screenOffReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    AppLockState.temporarilyUnlockedPackage = null
+                }
+            }
+        }
+        registerReceiver(screenOffReceiver, filter)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -111,6 +123,7 @@ class ShieldAppLockService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         serviceJob.cancel()
+        screenOffReceiver?.let { unregisterReceiver(it) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
