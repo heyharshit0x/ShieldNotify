@@ -10,6 +10,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.Image
@@ -26,6 +27,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +101,30 @@ fun MainScreen(viewModel: AppListViewModel) {
     val searchQuery by viewModel.searchQuery.collectAsState()
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = {
+                Text("About ShieldNotify", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column {
+                    Text("A privacy-focused app to shield your notifications and lock your sensitive apps.")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("Developer: Harshit Gupta", fontWeight = FontWeight.Bold)
+                    Text("Instagram: @theharshit0x")
+                    Text("GitHub: @heyharshit0x")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
@@ -107,7 +134,11 @@ fun MainScreen(viewModel: AppListViewModel) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            HeaderSection(isEnabled = isEnabled, onToggle = { viewModel.toggleGlobalService(it) })
+            HeaderSection(
+                isEnabled = isEnabled, 
+                onToggle = { viewModel.toggleGlobalService(it) },
+                onInfoClick = { showAboutDialog = true }
+            )
             
             OutlinedTextField(
                 value = searchQuery,
@@ -299,7 +330,7 @@ fun MainScreen(viewModel: AppListViewModel) {
 }
 
 @Composable
-fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit) {
+fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit, onInfoClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -312,18 +343,27 @@ fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    "ShieldNotify",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Privacy & Security",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(
+                        "ShieldNotify",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Privacy & Security",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onInfoClick) {
+                    Icon(
+                        imageVector = Icons.Default.Info, 
+                        contentDescription = "About",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             Switch(
                 checked = isEnabled,
