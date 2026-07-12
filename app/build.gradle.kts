@@ -77,4 +77,7 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // Biometric
+    implementation("androidx.biometric:biometric:1.1.0")
 }
