@@ -30,6 +30,7 @@ class ShieldNotificationService : NotificationListenerService() {
     private val channelId = "shield_notify_channel"
     private var isEnabled = true
     private var protectedPackages = emptySet<String>()
+    private val packageNotificationKeys = mutableMapOf<String, MutableSet<String>>()
 
     override fun onCreate() {
         super.onCreate()
@@ -70,30 +71,38 @@ class ShieldNotificationService : NotificationListenerService() {
                 }
             } catch (e: Exception) {}
 
-            postPlaceholderNotification(sbn)
+            val keys = packageNotificationKeys.getOrPut(sbn.packageName) { mutableSetOf() }
+            keys.add(sbn.key)
+
+            postPlaceholderNotification(sbn.packageName, keys.size)
         }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        // Handle if needed
+        if (sbn.packageName == packageName) {
+            val targetPackage = packageNotificationKeys.keys.find { it.hashCode() == sbn.id }
+            if (targetPackage != null) {
+                packageNotificationKeys.remove(targetPackage)
+            }
+        }
     }
 
-    private fun postPlaceholderNotification(sbn: StatusBarNotification) {
+    private fun postPlaceholderNotification(targetPackage: String, count: Int) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         
         val pm = packageManager
         val appName = try {
-            val appInfo = pm.getApplicationInfo(sbn.packageName, 0)
+            val appInfo = pm.getApplicationInfo(targetPackage, 0)
             pm.getApplicationLabel(appInfo).toString()
         } catch (e: Exception) {
             "Locked app"
         }
 
-        val launchIntent = packageManager.getLaunchIntentForPackage(sbn.packageName)
+        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
         val pendingIntent = if (launchIntent != null) {
             android.app.PendingIntent.getActivity(
                 this,
-                sbn.packageName.hashCode(),
+                targetPackage.hashCode(),
                 launchIntent,
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
             )
@@ -101,16 +110,18 @@ class ShieldNotificationService : NotificationListenerService() {
             null
         }
 
+        val text = if (count > 1) "$count new notifications" else "1 new notification"
+
         val placeholder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(appName)
-            .setContentText("1 new notification")
+            .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
-        notificationManager.notify(sbn.packageName.hashCode(), placeholder)
+        notificationManager.notify(targetPackage.hashCode(), placeholder)
     }
 
     private fun createNotificationChannel() {
