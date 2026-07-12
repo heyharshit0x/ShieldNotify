@@ -5,10 +5,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.shieldnotify.app.domain.AppInfo
 import com.shieldnotify.app.presentation.AppListViewModel
+import com.shieldnotify.app.service.ShieldAppLockService
 import com.shieldnotify.app.service.ShieldDeviceAdminReceiver
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +48,7 @@ fun MainScreen(viewModel: AppListViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasPermission by remember { mutableStateOf(checkNotificationPermission(context)) }
+    var hasUsageAccess by remember { mutableStateOf(checkUsageAccessPermission(context)) }
 
     val devicePolicyManager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
     val adminComponent = ComponentName(context, ShieldDeviceAdminReceiver::class.java)
@@ -73,7 +77,13 @@ fun MainScreen(viewModel: AppListViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPermission = checkNotificationPermission(context)
+                hasUsageAccess = checkUsageAccessPermission(context)
                 isAdminActive = devicePolicyManager.isAdminActive(adminComponent)
+                
+                if (hasUsageAccess) {
+                    val serviceIntent = Intent(context, ShieldAppLockService::class.java)
+                    ContextCompat.startForegroundService(context, serviceIntent)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -115,6 +125,43 @@ fun MainScreen(viewModel: AppListViewModel) {
             if (!hasPermission) {
                 PermissionBanner {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+
+            if (!hasUsageAccess) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "AppLock Inactive",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                "Grant Usage Access to enable the Biometric AppLock",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onErrorContainer)
+                        ) {
+                            Text("Grant", color = MaterialTheme.colorScheme.errorContainer)
+                        }
+                    }
                 }
             }
 
@@ -329,6 +376,18 @@ fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit, modifier: Modifier = 
 }
 
 private fun checkNotificationPermission(context: Context): Boolean {
-    val enabledPackages = NotificationManagerCompat.getEnabledListenerPackages(context)
-    return enabledPackages.contains(context.packageName)
+    val enabledListeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+    val packageName = context.packageName
+    return enabledListeners?.contains(packageName) == true
 }
+
+private fun checkUsageAccessPermission(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    } else {
+        appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    }
+    return mode == AppOpsManager.MODE_ALLOWED
+}
+
