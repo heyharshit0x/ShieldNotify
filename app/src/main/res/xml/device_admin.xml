@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <!-- We don't actually need to enforce passwords or wipe data. 
+             Just being registered as a Device Admin is enough to prevent uninstallation. -->
+    </uses-policies>
+</device-admin>

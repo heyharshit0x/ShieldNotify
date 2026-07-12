@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -34,6 +36,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.shieldnotify.app.domain.AppInfo
 import com.shieldnotify.app.presentation.AppListViewModel
+import com.shieldnotify.app.service.ShieldDeviceAdminReceiver
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +45,10 @@ fun MainScreen(viewModel: AppListViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasPermission by remember { mutableStateOf(checkNotificationPermission(context)) }
+
+    val devicePolicyManager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    val adminComponent = ComponentName(context, ShieldDeviceAdminReceiver::class.java)
+    var isAdminActive by remember { mutableStateOf(devicePolicyManager.isAdminActive(adminComponent)) }
 
     var hasPostNotificationPermission by remember { mutableStateOf(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -66,6 +73,7 @@ fun MainScreen(viewModel: AppListViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPermission = checkNotificationPermission(context)
+                isAdminActive = devicePolicyManager.isAdminActive(adminComponent)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -107,6 +115,44 @@ fun MainScreen(viewModel: AppListViewModel) {
             if (!hasPermission) {
                 PermissionBanner {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+
+            if (!isAdminActive) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Uninstall Protection",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                "Make the app undeletable",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(onClick = {
+                            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Activate to prevent unauthorized uninstallation.")
+                            }
+                            context.startActivity(intent)
+                        }) {
+                            Text("Enable")
+                        }
+                    }
                 }
             }
 
