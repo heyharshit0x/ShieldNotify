@@ -7,6 +7,7 @@ import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.shieldnotify.app.data.SettingsManager
 import com.shieldnotify.app.domain.AppRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -91,11 +92,14 @@ class ShieldNotificationService : NotificationListenerService() {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         
         val pm = packageManager
-        val appName = try {
+        var appName = "Locked app"
+        var appIconBitmap: android.graphics.Bitmap? = null
+        try {
             val appInfo = pm.getApplicationInfo(targetPackage, 0)
-            pm.getApplicationLabel(appInfo).toString()
+            appName = pm.getApplicationLabel(appInfo).toString()
+            appIconBitmap = pm.getApplicationIcon(appInfo).toBitmap()
         } catch (e: Exception) {
-            "Locked app"
+            // Ignore
         }
 
         val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
@@ -112,16 +116,19 @@ class ShieldNotificationService : NotificationListenerService() {
 
         val text = if (count > 1) "$count new notifications" else "1 new notification"
 
-        val placeholder = NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(appName)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .build()
+            
+        if (appIconBitmap != null) {
+            builder.setLargeIcon(appIconBitmap)
+        }
 
-        notificationManager.notify(targetPackage.hashCode(), placeholder)
+        notificationManager.notify(targetPackage.hashCode(), builder.build())
     }
 
     private fun createNotificationChannel() {
