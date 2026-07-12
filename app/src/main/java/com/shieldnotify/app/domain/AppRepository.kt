@@ -6,4 +6,5 @@ interface AppRepository {
     fun getInstalledApps(): Flow<List<AppInfo>>
     fun getProtectedPackages(): Flow<List<String>>
     suspend fun toggleAppProtection(packageName: String, isProtected: Boolean)
+    suspend fun toggleAppLock(packageName: String, isLocked: Boolean)
 }

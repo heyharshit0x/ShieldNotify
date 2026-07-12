@@ -23,7 +23,8 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "shieldnotify_db"
-        ).addCallback(object : RoomDatabase.Callback() {
+        ).addMigrations(com.shieldnotify.app.data.MIGRATION_1_2)
+        .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 super.onCreate(db)
                 db.execSQL("INSERT INTO protected_apps (packageName) VALUES ('com.instagram.android')")

@@ -38,7 +38,8 @@ class AppRepositoryImpl @Inject constructor(
                     packageName = packageName,
                     appName = resolveInfo.loadLabel(packageManager).toString(),
                     icon = resolveInfo.loadIcon(packageManager),
-                    isProtected = false // Will be mapped later
+                    isProtected = false,
+                    isLocked = false
                 )
             }.distinctBy { it.packageName }.sortedBy { it.appName.lowercase() }
             
@@ -47,6 +48,8 @@ class AppRepositoryImpl @Inject constructor(
 
         return appsFlow.combine(dao.getAllProtectedPackages()) { apps, protectedList ->
             apps.map { it.copy(isProtected = protectedList.contains(it.packageName)) }
+        }.combine(dao.getAllLockedPackages()) { apps, lockedList ->
+            apps.map { it.copy(isLocked = lockedList.contains(it.packageName)) }
         }.flowOn(Dispatchers.Default)
     }
 
@@ -55,10 +58,30 @@ class AppRepositoryImpl @Inject constructor(
     }
 
     override suspend fun toggleAppProtection(packageName: String, isProtected: Boolean) {
-        if (isProtected) {
-            dao.insert(ProtectedAppEntity(packageName))
-        } else {
-            dao.deleteByPackageName(packageName)
+        val existing = dao.getApp(packageName)
+        if (existing != null) {
+            val updated = existing.copy(isProtected = isProtected)
+            if (!updated.isProtected && !updated.isAppLocked) {
+                dao.deleteByPackageName(packageName)
+            } else {
+                dao.insert(updated)
+            }
+        } else if (isProtected) {
+            dao.insert(ProtectedAppEntity(packageName, isProtected = true, isAppLocked = false))
+        }
+    }
+
+    override suspend fun toggleAppLock(packageName: String, isLocked: Boolean) {
+        val existing = dao.getApp(packageName)
+        if (existing != null) {
+            val updated = existing.copy(isAppLocked = isLocked)
+            if (!updated.isProtected && !updated.isAppLocked) {
+                dao.deleteByPackageName(packageName)
+            } else {
+                dao.insert(updated)
+            }
+        } else if (isLocked) {
+            dao.insert(ProtectedAppEntity(packageName, isProtected = false, isAppLocked = true))
         }
     }
 }

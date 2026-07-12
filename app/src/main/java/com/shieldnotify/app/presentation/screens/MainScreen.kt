@@ -14,6 +14,7 @@ import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,6 +50,7 @@ fun MainScreen(viewModel: AppListViewModel) {
 
     var hasPermission by remember { mutableStateOf(checkNotificationPermission(context)) }
     var hasUsageAccess by remember { mutableStateOf(checkUsageAccessPermission(context)) }
+    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     val devicePolicyManager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
     val adminComponent = ComponentName(context, ShieldDeviceAdminReceiver::class.java)
@@ -78,9 +80,10 @@ fun MainScreen(viewModel: AppListViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPermission = checkNotificationPermission(context)
                 hasUsageAccess = checkUsageAccessPermission(context)
+                hasOverlayPermission = Settings.canDrawOverlays(context)
                 isAdminActive = devicePolicyManager.isAdminActive(adminComponent)
                 
-                if (hasUsageAccess) {
+                if (hasUsageAccess && hasOverlayPermission) {
                     val serviceIntent = Intent(context, ShieldAppLockService::class.java)
                     ContextCompat.startForegroundService(context, serviceIntent)
                 }
@@ -93,6 +96,8 @@ fun MainScreen(viewModel: AppListViewModel) {
     val apps by viewModel.apps.collectAsState()
     val isEnabled by viewModel.isGloballyEnabled.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
@@ -165,6 +170,44 @@ fun MainScreen(viewModel: AppListViewModel) {
                 }
             }
 
+            if (!hasOverlayPermission) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "AppLock Needs Overlay",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                "Grant 'Display over other apps' to allow locking screens.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                                context.startActivity(intent)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onErrorContainer)
+                        ) {
+                            Text("Grant", color = MaterialTheme.colorScheme.errorContainer)
+                        }
+                    }
+                }
+            }
+
             if (!isAdminActive) {
                 Card(
                     modifier = Modifier
@@ -203,6 +246,23 @@ fun MainScreen(viewModel: AppListViewModel) {
                 }
             }
 
+            TabRow(
+                selectedTabIndex = selectedTabIndex,
+                modifier = Modifier.padding(bottom = 8.dp),
+                containerColor = MaterialTheme.colorScheme.background
+            ) {
+                Tab(
+                    selected = selectedTabIndex == 0,
+                    onClick = { selectedTabIndex = 0 },
+                    text = { Text("Notification Shield") }
+                )
+                Tab(
+                    selected = selectedTabIndex == 1,
+                    onClick = { selectedTabIndex = 1 },
+                    text = { Text("App Lock") }
+                )
+            }
+
             if (apps.isEmpty() && searchQuery.isBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -216,8 +276,13 @@ fun MainScreen(viewModel: AppListViewModel) {
                     items(apps, key = { it.packageName }) { app ->
                         AppListItem(
                             app = app, 
-                            onToggle = { isProtected ->
-                                viewModel.toggleAppProtection(app.packageName, isProtected)
+                            isAppLockTab = selectedTabIndex == 1,
+                            onToggle = { isChecked ->
+                                if (selectedTabIndex == 0) {
+                                    viewModel.toggleAppProtection(app.packageName, isChecked)
+                                } else {
+                                    viewModel.toggleAppLock(app.packageName, isChecked)
+                                }
                             },
                             modifier = Modifier.animateItemPlacement(
                                 animationSpec = spring(
@@ -315,7 +380,8 @@ fun PermissionBanner(onClick: () -> Unit) {
 }
 
 @Composable
-fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun AppListItem(app: AppInfo, isAppLockTab: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val isChecked = if (isAppLockTab) app.isLocked else app.isProtected
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -328,7 +394,7 @@ fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit, modifier: Modifier = 
             ),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (app.isProtected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+            containerColor = if (isChecked) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
@@ -351,18 +417,18 @@ fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit, modifier: Modifier = 
                 Text(
                     text = app.appName, 
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (app.isProtected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (app.isProtected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (app.isProtected) "Protected" else app.packageName, 
+                    text = if (isChecked) (if (isAppLockTab) "Locked" else "Protected") else app.packageName, 
                     style = MaterialTheme.typography.bodySmall, 
-                    color = if (app.isProtected) MaterialTheme.colorScheme.primary.copy(alpha=0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isChecked) MaterialTheme.colorScheme.primary.copy(alpha=0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
             Switch(
-                checked = app.isProtected,
+                checked = isChecked,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = MaterialTheme.colorScheme.background,

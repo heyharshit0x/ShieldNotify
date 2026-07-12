@@ -55,6 +55,12 @@ class AppListViewModel @Inject constructor(
         }
     }
 
+    fun toggleAppLock(packageName: String, isLocked: Boolean) {
+        viewModelScope.launch {
+            appRepository.toggleAppLock(packageName, isLocked)
+        }
+    }
+
     fun toggleGlobalService(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.setGloballyEnabled(enabled)

@@ -78,7 +78,7 @@ class ShieldAppLockService : Service() {
     }
 
     private suspend fun checkAndLockApp(packageName: String) {
-        val protectedApps = appRepository.getInstalledApps().first().filter { it.isProtected }.map { it.packageName }.toMutableSet()
+        val protectedApps = appRepository.getInstalledApps().first().filter { it.isLocked }.map { it.packageName }.toMutableSet()
         protectedApps.add("com.android.settings") // Hardcode settings
 
         if (protectedApps.contains(packageName)) {

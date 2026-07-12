@@ -6,5 +6,6 @@ data class AppInfo(
     val packageName: String,
     val appName: String,
     val icon: Drawable?,
-    val isProtected: Boolean
+    val isProtected: Boolean,
+    val isLocked: Boolean
 )
