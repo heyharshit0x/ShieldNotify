@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.shieldnotify.app.data.SettingsManager
 import com.shieldnotify.app.domain.AppRepository
+import com.shieldnotify.app.R
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,7 +118,7 @@ class ShieldNotificationService : NotificationListenerService() {
         val text = if (count > 1) "$count new notifications" else "1 new notification"
 
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(appName)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
