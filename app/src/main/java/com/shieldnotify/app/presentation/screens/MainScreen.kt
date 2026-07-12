@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -73,6 +74,7 @@ fun MainScreen(viewModel: AppListViewModel) {
 
     val apps by viewModel.apps.collectAsState()
     val isEnabled by viewModel.isGloballyEnabled.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
@@ -84,6 +86,23 @@ fun MainScreen(viewModel: AppListViewModel) {
         ) {
             HeaderSection(isEnabled = isEnabled, onToggle = { viewModel.toggleGlobalService(it) })
             
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { viewModel.updateSearchQuery(it) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                placeholder = { Text("Search apps...") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
+                )
+            )
+            
             Spacer(modifier = Modifier.height(8.dp))
             if (!hasPermission) {
                 PermissionBanner {
@@ -91,19 +110,29 @@ fun MainScreen(viewModel: AppListViewModel) {
                 }
             }
 
-            if (apps.isEmpty()) {
+            if (apps.isEmpty() && searchQuery.isBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             } else {
+                @OptIn(ExperimentalFoundationApi::class)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(apps, key = { it.packageName }) { app ->
-                        AppListItem(app = app, onToggle = { isProtected ->
-                            viewModel.toggleAppProtection(app.packageName, isProtected)
-                        })
+                        AppListItem(
+                            app = app, 
+                            onToggle = { isProtected ->
+                                viewModel.toggleAppProtection(app.packageName, isProtected)
+                            },
+                            modifier = Modifier.animateItemPlacement(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessLow
+                                )
+                            )
+                        )
                     }
                 }
             }
@@ -193,9 +222,9 @@ fun PermissionBanner(onClick: () -> Unit) {
 }
 
 @Composable
-fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit) {
+fun AppListItem(app: AppInfo, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .animateContentSize(
