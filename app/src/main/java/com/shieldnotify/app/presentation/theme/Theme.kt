@@ -41,6 +41,7 @@ fun ShieldNotifyTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        typography = ShieldTypography,
         content = content
     )
 }
