@@ -361,7 +361,7 @@ fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit, onInfoClick: 
         colors = if (isEnabled) listOf(
             MaterialTheme.colorScheme.surface,
             MaterialTheme.colorScheme.surface,
-            Color(0xFF0F2E23) // Subtle green tint when active
+            Color(0xFF0F2E23)
         ) else listOf(
             MaterialTheme.colorScheme.surface,
             MaterialTheme.colorScheme.surface

@@ -6,7 +6,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// We use the default system font but highly customized for a premium look
 val ShieldTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
