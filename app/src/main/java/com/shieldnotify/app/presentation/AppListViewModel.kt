@@ -2,6 +2,8 @@ package com.shieldnotify.app.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shieldnotify.app.data.PinManager
+import com.shieldnotify.app.data.PinVerification
 import com.shieldnotify.app.data.SettingsManager
 import com.shieldnotify.app.domain.AppInfo
 import com.shieldnotify.app.domain.AppRepository
@@ -18,7 +20,8 @@ import javax.inject.Inject
 @HiltViewModel
 class AppListViewModel @Inject constructor(
     private val appRepository: AppRepository,
-    private val settingsManager: SettingsManager
+    private val settingsManager: SettingsManager,
+    private val pinManager: PinManager
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -49,6 +52,13 @@ class AppListViewModel @Inject constructor(
             initialValue = true
         )
 
+    val lockOnEveryOpen: StateFlow<Boolean> = settingsManager.lockOnEveryOpen
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
     fun toggleAppProtection(packageName: String, isProtected: Boolean) {
         viewModelScope.launch {
             appRepository.toggleAppProtection(packageName, isProtected)
@@ -66,4 +76,25 @@ class AppListViewModel @Inject constructor(
             settingsManager.setGloballyEnabled(enabled)
         }
     }
+
+    fun setLockOnEveryOpen(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsManager.setLockOnEveryOpen(enabled)
+        }
+    }
+
+    // --- App PIN -------------------------------------------------------------
+
+    val isPinSet: StateFlow<Boolean> = pinManager.isPinSet
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    suspend fun verifyPin(pin: String): PinVerification = pinManager.verifyPin(pin)
+
+    suspend fun savePin(pin: String): Boolean = pinManager.setPin(pin)
+
+    suspend fun clearPin() = pinManager.clearPin()
 }

@@ -57,6 +57,10 @@ class AppRepositoryImpl @Inject constructor(
         return dao.getAllProtectedPackages()
     }
 
+    override fun getLockedPackages(): Flow<List<String>> {
+        return dao.getAllLockedPackages()
+    }
+
     override suspend fun toggleAppProtection(packageName: String, isProtected: Boolean) {
         val existing = dao.getApp(packageName)
         if (existing != null) {

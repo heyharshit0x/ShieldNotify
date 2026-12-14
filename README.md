@@ -58,6 +58,28 @@ Designed by a senior engineer with scalability, performance, and modern Android 
 3. Sync Gradle and build the project.
 4. Run on a physical device. *(Note: The Notification Listener and UsageStats APIs require a physical device for accurate testing and permission granting).*
 
+### Building a signed APK
+
+`./gradlew assembleRelease` signs the release build using `keystore.properties`
+at the repo root (git-ignored):
+
+```properties
+storeFile=keystore/shieldnotify-release.jks
+storePassword=...
+keyAlias=shieldnotify
+keyPassword=...
+```
+
+If that file is absent, the release build falls back to the debug key so it still
+produces an installable APK. **An unsigned release APK will not install** — Android
+rejects it with "App not installed as package appears to be invalid".
+
+Verify a build before sharing it:
+
+```bash
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
 ## 🤝 Contributing
 
 We welcome contributions from the open-source community! Whether it's a new feature, a bug fix, or a UI enhancement, your help is appreciated.

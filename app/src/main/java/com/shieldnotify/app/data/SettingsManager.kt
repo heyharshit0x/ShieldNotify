@@ -20,6 +20,7 @@ class SettingsManager @Inject constructor(
 ) {
     companion object {
         val IS_GLOBALLY_ENABLED = booleanPreferencesKey("is_globally_enabled")
+        val LOCK_ON_EVERY_OPEN = booleanPreferencesKey("lock_on_every_open")
     }
 
     val isGloballyEnabled: Flow<Boolean> = context.dataStore.data
@@ -27,9 +28,20 @@ class SettingsManager @Inject constructor(
             preferences[IS_GLOBALLY_ENABLED] ?: true
         }
 
+    val lockOnEveryOpen: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[LOCK_ON_EVERY_OPEN] ?: false
+        }
+
     suspend fun setGloballyEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[IS_GLOBALLY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setLockOnEveryOpen(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[LOCK_ON_EVERY_OPEN] = enabled
         }
     }
 }

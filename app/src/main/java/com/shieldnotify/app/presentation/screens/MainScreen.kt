@@ -35,12 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
@@ -48,6 +51,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.shieldnotify.app.domain.AppInfo
 import com.shieldnotify.app.presentation.AppListViewModel
+import com.shieldnotify.app.presentation.security.PinSettingsSheet
+import com.shieldnotify.app.presentation.security.PinSetupFlow
+import com.shieldnotify.app.presentation.security.PinSetupMode
 import com.shieldnotify.app.service.ShieldAppLockService
 import com.shieldnotify.app.service.ShieldDeviceAdminReceiver
 
@@ -104,10 +110,14 @@ fun MainScreen(viewModel: AppListViewModel) {
 
     val apps by viewModel.apps.collectAsState()
     val isEnabled by viewModel.isGloballyEnabled.collectAsState()
+    val lockOnEveryOpen by viewModel.lockOnEveryOpen.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showPinSheet by remember { mutableStateOf(false) }
+    var pinSetupMode by remember { mutableStateOf<PinSetupMode?>(null) }
+    val isPinSet by viewModel.isPinSet.collectAsState()
 
     if (showAboutDialog) {
         AlertDialog(
@@ -132,6 +142,41 @@ fun MainScreen(viewModel: AppListViewModel) {
         )
     }
 
+    if (showPinSheet) {
+        PinSettingsSheet(
+            isPinSet = isPinSet,
+            onSetPin = {
+                showPinSheet = false
+                pinSetupMode = PinSetupMode.CREATE
+            },
+            onChangePin = {
+                showPinSheet = false
+                pinSetupMode = PinSetupMode.CHANGE
+            },
+            onRemovePin = {
+                showPinSheet = false
+                pinSetupMode = PinSetupMode.REMOVE
+            },
+            onDismiss = { showPinSheet = false }
+        )
+    }
+
+    pinSetupMode?.let { mode ->
+        Dialog(
+            onDismissRequest = { pinSetupMode = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            PinSetupFlow(
+                mode = mode,
+                verifyPin = viewModel::verifyPin,
+                savePin = viewModel::savePin,
+                clearPin = viewModel::clearPin,
+                onFinished = { pinSetupMode = null },
+                onCancel = { pinSetupMode = null }
+            )
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
@@ -142,8 +187,10 @@ fun MainScreen(viewModel: AppListViewModel) {
         ) {
             HeaderSection(
                 isEnabled = isEnabled, 
+                isPinSet = isPinSet,
                 onToggle = { viewModel.toggleGlobalService(it) },
-                onInfoClick = { showAboutDialog = true }
+                onInfoClick = { showAboutDialog = true },
+                onSecurityClick = { showPinSheet = true }
             )
             
             OutlinedTextField(
@@ -283,10 +330,21 @@ fun MainScreen(viewModel: AppListViewModel) {
                 }
             }
 
+            if (!isPinSet) {
+                PinSetupBanner(onClick = { pinSetupMode = PinSetupMode.CREATE })
+            }
+
             CustomTabSelector(
                 selectedTabIndex = selectedTabIndex,
                 onTabSelected = { selectedTabIndex = it }
             )
+
+            if (selectedTabIndex == 1) {
+                LockBehaviorCard(
+                    lockOnEveryOpen = lockOnEveryOpen,
+                    onSelect = { viewModel.setLockOnEveryOpen(it) }
+                )
+            }
 
             if (apps.isEmpty() && searchQuery.isBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -315,6 +373,71 @@ fun MainScreen(viewModel: AppListViewModel) {
                                     stiffness = Spring.StiffnessLow
                                 )
                             )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LockBehaviorCard(
+    lockOnEveryOpen: Boolean,
+    onSelect: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Re-lock Mode",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (lockOnEveryOpen) {
+                    "Ask password every time a locked app is opened"
+                } else {
+                    "Ask password again after phone screen turns off & on"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val options = listOf(
+                    false to "After Screen Off",
+                    true to "Every App Open"
+                )
+                options.forEach { (everyOpen, label) ->
+                    val isSelected = lockOnEveryOpen == everyOpen
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .clickable { onSelect(everyOpen) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -356,7 +479,13 @@ fun CustomTabSelector(selectedTabIndex: Int, onTabSelected: (Int) -> Unit) {
 }
 
 @Composable
-fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit, onInfoClick: () -> Unit) {
+fun HeaderSection(
+    isEnabled: Boolean,
+    isPinSet: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onInfoClick: () -> Unit,
+    onSecurityClick: () -> Unit
+) {
     val gradientBrush = Brush.linearGradient(
         colors = if (isEnabled) listOf(
             MaterialTheme.colorScheme.surface,
@@ -401,6 +530,17 @@ fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit, onInfoClick: 
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
+                IconButton(onClick = onSecurityClick) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "App PIN",
+                        tint = if (isPinSet) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
             }
             Switch(
                 checked = isEnabled,
@@ -417,8 +557,59 @@ fun HeaderSection(isEnabled: Boolean, onToggle: (Boolean) -> Unit, onInfoClick: 
 }
 
 @Composable
-fun PermissionBanner(onClick: () -> Unit) {
+fun PinSetupBanner(onClick: () -> Unit) {
     Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Set your own PIN",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Skip your phone password when unlocking apps",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onClick,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text("Set up", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun PermissionBanner(onClick: () -> Unit) {    Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
